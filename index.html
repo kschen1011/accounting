@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="半吊子帳本">
-<title>🍪 半吊子廚房 · 收支帳本 v3.0</title>
+<title>🍪 半吊子廚房 · 收支帳本 v3.1</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500&family=Noto+Serif+TC:wght@400;600&display=swap" rel="stylesheet">
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
@@ -443,7 +443,7 @@ tr:hover td { background: var(--cream); }
   <div class="lock-card">
     <div class="lock-brand">🍪</div>
     <div class="lock-title">半吊子廚房</div>
-    <div class="lock-sub">收支帳本系統 v3.0</div>
+    <div class="lock-sub">收支帳本系統 v3.1</div>
 
     <!-- SET PASSWORD (first time) -->
     <div id="setPwView">
@@ -500,6 +500,11 @@ tr:hover td { background: var(--cream); }
     <button class="tab-btn" data-tab="ledger">📋 明細</button>
     <button class="tab-btn" data-tab="pl">📄 損益</button>
   </nav>
+
+  <div id="legacyBanner" class="hidden" style="background:#FFF3E0;border-bottom:1px solid #F5C99B;padding:10px 16px;font-size:13px;color:var(--orange-t);display:flex;align-items:center;gap:10px">
+    <span style="flex:1" id="legacyBannerText"></span>
+    <button class="btn btn-orange btn-sm" onclick="openLegacyMerge()">查看並合併</button>
+  </div>
 
   <main>
     <!-- ── TAB: 數據分析 ──────────────────────────────── -->
@@ -859,26 +864,43 @@ tr:hover td { background: var(--cream); }
     </div>
 
     <div class="modal-section">
-      <div class="modal-section-title">🔥 Firebase 設定</div>
-      <p style="font-size:12px;color:var(--ink3);margin-bottom:10px;line-height:1.6">
-        從 Firebase Console 取得您的專案設定，貼入下方欄位。
+      <div class="modal-section-title">☁️ 雲端同步</div>
+      <div id="syncInfo" style="font-size:13px;color:var(--ink2);line-height:1.7;margin-bottom:12px"></div>
+      <button class="btn btn-orange btn-full" onclick="openLegacyMerge()">合併本機舊資料到雲端</button>
+      <p style="font-size:12px;color:var(--ink3);margin-top:8px;line-height:1.6">
+        舊版在這台電腦離線記的帳，會列出來讓你勾選後併入雲端；雲端已有的記錄會自動略過。
       </p>
-      <div class="form-group" style="margin-bottom:10px">
-        <label class="form-label">API Key</label>
-        <input type="text" class="form-input" id="fbApiKey" placeholder="AIzaSy...">
+    </div>
+
+    <div class="modal-section">
+      <div class="modal-section-title">💾 備份</div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-ghost btn-sm" style="flex:1;justify-content:center" onclick="exportBackup()">📤 匯出備份</button>
+        <button class="btn btn-ghost btn-sm" style="flex:1;justify-content:center" onclick="importBackupPrompt()">📥 匯入備份（合併）</button>
       </div>
-      <div class="form-group" style="margin-bottom:10px">
-        <label class="form-label">Auth Domain</label>
-        <input type="text" class="form-input" id="fbAuthDomain" placeholder="half-kitchen.firebaseapp.com">
-      </div>
-      <div class="form-group" style="margin-bottom:12px">
-        <label class="form-label">Project ID</label>
-        <input type="text" class="form-input" id="fbProjectId" placeholder="half-kitchen">
-      </div>
-      <button class="btn btn-orange btn-full" onclick="saveFirebaseConfig()">儲存並重新連線</button>
+      <p style="font-size:12px;color:var(--ink3);margin-top:8px;line-height:1.6">
+        匯入時只會補上雲端沒有的記錄，不會覆蓋現有資料。
+      </p>
     </div>
 
     <button class="btn btn-ghost btn-full" style="margin-top:8px" onclick="closeSettings()">關閉</button>
+  </div>
+</div>
+
+<!-- ── LEGACY MERGE MODAL ─────────────────────────────── -->
+<div id="mergeModal" class="modal-backdrop hidden" onclick="if(event.target===this)closeLegacyMerge()">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title">合併本機資料到雲端</div>
+    <div id="mergeSummary" style="font-size:13px;color:var(--ink2);margin-bottom:12px;line-height:1.6"></div>
+    <div id="mergeList"></div>
+    <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
+      <button class="btn btn-ghost btn-sm" onclick="toggleAllMerge(true)">全選</button>
+      <button class="btn btn-ghost btn-sm" onclick="toggleAllMerge(false)">全不選</button>
+      <div style="flex:1"></div>
+      <button class="btn btn-ghost btn-sm" onclick="closeLegacyMerge()">取消</button>
+      <button class="btn btn-green btn-sm" id="mergeConfirmBtn" onclick="confirmLegacyMerge()">確認合併</button>
+    </div>
   </div>
 </div>
 
@@ -893,9 +915,18 @@ tr:hover td { background: var(--cream); }
 // CONSTANTS
 // ════════════════════════════════════════════════════════
 const PW_KEY = 'hk_pw_hash';
-const FB_CONFIG_KEY = 'hk_fb_config';
-const ANT_KEY_STORAGE = 'hk_ant_key';
-const DATA_KEY = 'hk_data_local';
+const LEGACY_DATA_KEY = 'hk_data_local';   // v3.0 以前的本機資料（只讀，不再寫入）
+const CACHE_KEY = 'hk_cache_v31';          // 雲端資料的本機快取
+const PENDING_KEY = 'hk_pending_ops_v31';  // 尚未寫入雲端的操作
+
+// Firebase 設定直接寫在程式裡，每台電腦打開就會連線
+const FB_CONFIG = {
+  apiKey: 'AIzaSyA7LvmsWTW8G3sp-KyW3ef9O6dd8HuHId4',
+  authDomain: 'half-kitchen.firebaseapp.com',
+  projectId: 'half-kitchen',
+  messagingSenderId: '622049282336',
+  appId: '1:622049282336:web:df7be0688e4321de0e6f45'
+};
 
 const INCOME_CATS = ['實體店面','網路訂單','市集/展覽','百貨通路','其他收入'];
 const EXPENSE_CATS = ['原物料/食材','包材','薪資/人事','租金/水電','行銷費用','公關費用','裝潢工程','出國參展-機票','出國參展-住宿','國際空運','百貨抽成','員工福利','營業費用','稅費','雜支'];
@@ -927,7 +958,12 @@ let activeAnalyticsSub = 'daily';
 // STATE
 // ════════════════════════════════════════════════════════
 let db = null, unsubscribe = null;
-let appData = { items: [], updatedAt: '' };
+let appData = { items: [], materials: [], deletedIds: [], deletedMatIds: [], updatedAt: '' };
+let remoteData = emptyData();   // 最後一次從雲端收到的資料
+let pendingOps = [];            // 已在本機生效、尚未寫入雲端的操作
+let flushing = false, flushRetryTimer = null;
+let syncState = 'offline';
+let firstSnapshot = false;
 let manualType = 'income';
 let saveTimer = null;
 let posResults = [];
@@ -1016,113 +1052,261 @@ function lockApp() {
 // ════════════════════════════════════════════════════════
 // FIREBASE
 // ════════════════════════════════════════════════════════
-function getFirebaseConfig() {
-  const stored = localStorage.getItem(FB_CONFIG_KEY);
-  if (stored) return JSON.parse(stored);
-  return { apiKey:'', authDomain:'half-kitchen.firebaseapp.com', projectId:'half-kitchen' };
+function emptyData() {
+  return { items: [], materials: [], deletedIds: [], deletedMatIds: [], updatedAt: '' };
+}
+function normalizeData(d) {
+  d = d || {};
+  return {
+    items: Array.isArray(d.items) ? d.items : [],
+    materials: Array.isArray(d.materials) ? d.materials : [],
+    deletedIds: Array.isArray(d.deletedIds) ? d.deletedIds.map(String) : [],
+    deletedMatIds: Array.isArray(d.deletedMatIds) ? d.deletedMatIds.map(String) : [],
+    updatedAt: d.updatedAt || ''
+  };
+}
+function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+// 同一筆記錄的內容指紋：用來辨識不同電腦各自匯入的重複資料
+function itemKey(i) {
+  if (i.posSync) return ['pos', i.date, i.posChannel || 'all'].join('|');
+  return [i.type, i.date, i.cat, Number(i.amount), i.desc || '', i.note || ''].join('|');
+}
+function isDupOf(data, item) {
+  const id = String(item.id);
+  if (data.deletedIds.includes(id)) return true;
+  if (data.items.some(x => String(x.id) === id)) return true;
+  if (item.posSync) {
+    // 舊版 POS 匯入不分通路（posChannel 空白），同一天已匯入就算重複
+    return data.items.some(x => x.posSync && x.date === item.date &&
+      (!x.posChannel || !item.posChannel || x.posChannel === item.posChannel));
+  }
+  const k = itemKey(item);
+  return data.items.some(x => !x.posSync && itemKey(x) === k);
+}
+
+// ── 每一個變更都是一個「操作」，逐筆套用到雲端資料上（不再整本覆蓋）──
+function applyOp(d, op) {
+  switch (op.op) {
+    case 'addItem':
+      if (op.item.posSync && isDupOf(d, op.item)) break;  // 兩台電腦同時匯入同一天 POS
+      if (!d.deletedIds.includes(String(op.item.id)) && !d.items.some(x => String(x.id) === String(op.item.id)))
+        d.items.push(op.item);
+      break;
+    case 'mergeItems':
+      op.items.forEach(it => { if (!isDupOf(d, it)) d.items.push(it); });
+      break;
+    case 'updateItem': {
+      const idx = d.items.findIndex(x => String(x.id) === String(op.id));
+      if (idx !== -1) d.items[idx] = { ...d.items[idx], ...op.updates };
+      break;
+    }
+    case 'deleteItem':
+      d.items = d.items.filter(x => String(x.id) !== String(op.id));
+      if (!d.deletedIds.includes(String(op.id))) d.deletedIds.push(String(op.id));
+      break;
+    case 'upsertMat': {
+      if (d.deletedMatIds.includes(String(op.mat.id))) break;
+      const idx = d.materials.findIndex(m => String(m.id) === String(op.mat.id));
+      if (idx !== -1) d.materials[idx] = { ...d.materials[idx], ...op.mat };
+      else if (!d.materials.some(m => m.name === op.mat.name && m.cat === op.mat.cat)) d.materials.push(op.mat);
+      break;
+    }
+    case 'mergeMats':
+      op.mats.forEach(m => {
+        if (d.deletedMatIds.includes(String(m.id))) return;
+        if (d.materials.some(x => String(x.id) === String(m.id) || (x.name === m.name && x.cat === m.cat))) return;
+        d.materials.push(m);
+      });
+      break;
+    case 'deleteMat':
+      d.materials = d.materials.filter(m => String(m.id) !== String(op.id));
+      if (!d.deletedMatIds.includes(String(op.id))) d.deletedMatIds.push(String(op.id));
+      break;
+  }
+  return d;
+}
+
+// 畫面資料 = 雲端資料 + 尚未上傳的本機操作
+function recompute() {
+  const d = normalizeData(clone(remoteData));
+  pendingOps.forEach(op => applyOp(d, op));
+  appData = d;
+  refreshAllViews();
+  updateLegacyBanner();
+}
+
+function mutate(op) {
+  pendingOps.push(op);
+  persistLocal();
+  recompute();
+  flush();
+}
+
+function persistLocal() {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(remoteData));
+    localStorage.setItem(PENDING_KEY, JSON.stringify(pendingOps));
+  } catch (e) { console.warn('localStorage 寫入失敗', e); }
+}
+
+function loadLocalCache() {
+  try { remoteData = normalizeData(JSON.parse(localStorage.getItem(CACHE_KEY) || 'null')); } catch (e) { remoteData = emptyData(); }
+  try { pendingOps = JSON.parse(localStorage.getItem(PENDING_KEY) || '[]') || []; } catch (e) { pendingOps = []; }
+  recompute();
 }
 
 function initFirebase() {
-  const cfg = getFirebaseConfig();
-  if (!cfg.apiKey || !cfg.projectId) {
-    setSyncStatus('offline');
-    loadLocal();
-    return;
-  }
+  loadLocalCache();
   try {
-    // Safe init: reuse existing app if already initialized
-    const app = firebase.apps.length === 0
-      ? firebase.initializeApp(cfg)
-      : firebase.app();
+    const app = firebase.apps.length === 0 ? firebase.initializeApp(FB_CONFIG) : firebase.app();
     db = firebase.firestore(app);
-    setSyncStatus('saving');
     startSync();
-  } catch(e) {
+  } catch (e) {
     console.error('Firebase init error:', e);
     setSyncStatus('error');
-    loadLocal();
-    toast('Firebase 連線失敗：' + e.message, 'error');
+    toast('雲端連線失敗：' + e.message, 'error');
   }
 }
 
 function startSync() {
   if (!db) return;
   if (unsubscribe) unsubscribe();
-  const ref = db.collection('pos').doc('accounting_data');
-  setSyncStatus('saving');
-  unsubscribe = ref.onSnapshot(snap => {
-    if (snap.exists) {
-      const remote = snap.data();
-      const localItems = (appData.items || []).length;
-      const remoteItems = (remote.items || []).length;
-      // Take whichever has more items
-      if (remoteItems >= localItems) {
-        appData = remote;
-        saveLocal();
-      }
-    }
-    setSyncStatus('synced');
-    refreshAllViews();
+  setSyncStatus(pendingOps.length ? 'saving' : 'offline');
+  unsubscribe = db.collection('pos').doc('accounting_data').onSnapshot(snap => {
+    remoteData = normalizeData(snap.exists ? snap.data() : null);
+    firstSnapshot = true;
+    persistLocal();
+    recompute();
+    if (pendingOps.length) flush(); else setSyncStatus('synced');
   }, err => {
     console.error('Firestore error', err);
     setSyncStatus('error');
   });
 }
 
-async function saveToFirestore() {
-  if (!db) { saveLocal(); return; }
+// 用 transaction 把待上傳的操作套用到「最新的雲端資料」上，兩台電腦同時寫也不會互蓋
+async function flush() {
+  if (!db || flushing || !pendingOps.length) return;
+  flushing = true;
+  clearTimeout(flushRetryTimer);
   setSyncStatus('saving');
+  const batch = pendingOps.slice();
   try {
-    appData.updatedAt = new Date().toISOString();
-    await db.collection('pos').doc('accounting_data').set(appData);
-    saveLocal();
-    setSyncStatus('synced');
-  } catch(e) {
+    const ref = db.collection('pos').doc('accounting_data');
+    let committed = null;
+    await db.runTransaction(async t => {
+      const snap = await t.get(ref);
+      const d = normalizeData(snap.exists ? clone(snap.data()) : null);
+      batch.forEach(op => applyOp(d, op));
+      d.updatedAt = new Date().toISOString();
+      t.set(ref, d);
+      committed = d;
+    });
+    pendingOps = pendingOps.slice(batch.length);
+    if (committed) remoteData = committed;
+    persistLocal();
+    flushing = false;
+    if (pendingOps.length) flush();
+    else { setSyncStatus('synced'); recompute(); }
+  } catch (e) {
     console.error('Save error', e);
+    flushing = false;
     setSyncStatus('error');
-    saveLocal();
+    flushRetryTimer = setTimeout(flush, 5000);  // 網路恢復後自動重試
   }
 }
-
-function debounceSave() {
-  saveLocal();
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => saveToFirestore(), 800);
-}
-
-function saveLocal() {
-  localStorage.setItem(DATA_KEY, JSON.stringify(appData));
-}
-
-function loadLocal() {
-  const stored = localStorage.getItem(DATA_KEY);
-  if (stored) {
-    try { appData = JSON.parse(stored); } catch(e) {}
-  }
-  refreshAllViews();
-}
+window.addEventListener('online', () => flush());
 
 function setSyncStatus(status) {
+  syncState = status;
   const dot = document.getElementById('syncDot');
+  if (!dot) return;
   dot.className = 'sync-dot ' + (status === 'synced' ? '' : status);
-  dot.title = { synced:'已同步', saving:'儲存中...', error:'同步失敗', offline:'離線模式' }[status] || '';
+  dot.title = { synced:'已同步到雲端', saving:'上傳中...', error:'無法連線雲端，稍後自動重試', offline:'連線中...' }[status] || '';
+  renderSyncInfo();
+}
+
+function renderSyncInfo() {
+  const el = document.getElementById('syncInfo');
+  if (!el) return;
+  const label = { synced:'🟢 已同步到雲端', saving:'🟡 上傳中', error:'🔴 無法連線雲端（會自動重試）', offline:'⚪ 連線中' }[syncState] || '';
+  el.innerHTML = `${label}<br>雲端記錄：${appData.items.length} 筆　待上傳：${pendingOps.length} 筆操作`;
+}
+
+// ════════════════════════════════════════════════════════
+// LEGACY MERGE（舊版本機資料 → 雲端）
+// ════════════════════════════════════════════════════════
+let mergeCandidates = [];
+function getLegacyData() {
+  try { return normalizeData(JSON.parse(localStorage.getItem(LEGACY_DATA_KEY) || 'null')); } catch (e) { return emptyData(); }
+}
+function legacyUnmerged() {
+  return getLegacyData().items.filter(it => it && it.date && !isDupOf(appData, it));
+}
+function updateLegacyBanner() {
+  const banner = document.getElementById('legacyBanner');
+  if (!banner) return;
+  const n = firstSnapshot ? legacyUnmerged().length : 0;
+  banner.classList.toggle('hidden', n === 0);
+  if (n) document.getElementById('legacyBannerText').textContent = `這台電腦有 ${n} 筆舊資料不在雲端上`;
+}
+function openLegacyMerge(list, mats) {
+  mergeSource = Array.isArray(list) ? 'backup' : 'legacy';
+  mergeMatsBuffer = Array.isArray(mats) ? mats : [];
+  if (!Array.isArray(list)) list = null;
+  if (!firstSnapshot) { toast('尚未連上雲端，請稍候再試', 'error'); return; }
+  mergeCandidates = (list || legacyUnmerged()).slice().sort((a, b) => a.date.localeCompare(b.date));
+  const legacyMats = mergeSource === 'legacy' ? getLegacyData().materials : mergeMatsBuffer;
+  document.getElementById('mergeSummary').innerHTML = mergeCandidates.length
+    ? `找到 <strong>${mergeCandidates.length}</strong> 筆雲端沒有的記錄。請確認後勾選要合併的項目（例如已在別台電腦刪除的，就取消勾選）。`
+    : '沒有需要合併的記錄，這台電腦的資料都已在雲端上。';
+  document.getElementById('mergeList').innerHTML = mergeCandidates.map((it, i) => `
+    <label class="pos-row" style="cursor:pointer">
+      <input type="checkbox" class="pos-check" id="merge-chk-${i}" checked>
+      <span class="pos-date">${esc(it.date)}</span>
+      <span class="pos-desc">${it.type === 'income' ? '收入' : '支出'} · ${esc(it.cat)}${it.desc ? ' · ' + esc(it.desc) : ''}</span>
+      <span class="pos-amt" style="color:${it.type === 'income' ? 'var(--green)' : 'var(--red)'}">$${fmtAmt(it.amount)}</span>
+    </label>`).join('');
+  document.getElementById('mergeConfirmBtn').disabled = !mergeCandidates.length && !legacyMats.length;
+  document.getElementById('mergeModal').classList.remove('hidden');
+}
+function closeLegacyMerge() { document.getElementById('mergeModal').classList.add('hidden'); }
+function toggleAllMerge(v) { mergeCandidates.forEach((_, i) => { const c = document.getElementById('merge-chk-' + i); if (c) c.checked = v; }); }
+function confirmLegacyMerge() {
+  const picked = mergeCandidates.filter((_, i) => document.getElementById('merge-chk-' + i)?.checked);
+  const skipped = mergeCandidates.filter((_, i) => !document.getElementById('merge-chk-' + i)?.checked);
+  if (picked.length) mutate({ op: 'mergeItems', items: picked });
+  const mats = mergeSource === 'legacy' ? getLegacyData().materials : mergeMatsBuffer;
+  if (mats.length) mutate({ op: 'mergeMats', mats });
+  // 沒勾選的舊資料記為已刪除，之後不會再跳出提醒
+  if (mergeSource === 'legacy') skipped.forEach(it => mutate({ op: 'deleteItem', id: it.id }));
+  closeLegacyMerge();
+  toast(`已合併 ${picked.length} 筆到雲端`, 'success');
+}
+let mergeSource = 'legacy', mergeMatsBuffer = [];
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 }
 
 // ════════════════════════════════════════════════════════
 // INIT APP
 // ════════════════════════════════════════════════════════
+let appInited = false;
 function initApp() {
+  if (appInited) { startSync(); return; }  // 鎖定後重新進入：只重新連線，避免選單重複
+  appInited = true;
   initDateDefaults();
   initCatSelects();
   initQuickDates();
   initYearSelects();
-  loadFirebaseConfigToForm();
   initFirebase();
 }
 
 function initDateDefaults() {
   const today = todayStr();
-  ['aiDate','manDate','posStart','posEnd'].forEach(id => {
+  ['manDate','posStart','posEnd'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = today;
   });
@@ -1217,10 +1401,13 @@ function initYearSelects() {
 }
 
 function refreshAllViews() {
-  renderAnalytics();
-  renderLedger();
+  if (activeAnalyticsSub === 'daily') renderAnalytics();
+  else if (activeAnalyticsSub === 'monthly') renderMonthly();
+  else renderYearly();
+  if (editingId == null) renderLedger();
   renderPL();
-  if (document.getElementById('tab-materials').classList.contains('active')) renderMaterials();
+  renderMaterials();
+  renderSyncInfo();
 }
 
 // ════════════════════════════════════════════════════════
@@ -1258,24 +1445,19 @@ function switchSubTab(parent, name, btn) {
 // ════════════════════════════════════════════════════════
 function getItems() { return appData.items || []; }
 
+function newId() { return Date.now() + Math.random(); }
+
 function addItem(item) {
-  if (!appData.items) appData.items = [];
-  item.id = Date.now() + Math.random();
-  appData.items.push(item);
-  debounceSave();
+  item.id = newId();
+  mutate({ op: 'addItem', item });
 }
 
 function deleteItem(id) {
-  appData.items = (appData.items || []).filter(i => i.id != id);
-  debounceSave();
-  renderLedger();
+  mutate({ op: 'deleteItem', id });
 }
 
 function updateItem(id, updates) {
-  const idx = appData.items.findIndex(i => i.id == id);
-  if (idx === -1) return;
-  appData.items[idx] = { ...appData.items[idx], ...updates };
-  debounceSave();
+  mutate({ op: 'updateItem', id, updates });
 }
 
 function filterItems({ year, month, type, cat }) {
@@ -1290,7 +1472,10 @@ function filterItems({ year, month, type, cat }) {
 
 function fmtAmt(n) { return Number(n).toLocaleString('zh-TW'); }
 function todayStr() { return dateStr(new Date()); }
-function dateStr(d) { return d.toISOString().slice(0,10); }
+// 以台灣（裝置）本地時間產生日期字串，避免 UTC 造成差一天
+function dateStr(d) {
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
 
 // ════════════════════════════════════════════════════════
 // ANALYTICS – DAILY
@@ -1496,19 +1681,30 @@ async function fetchPos() {
     // Fetch each month's doc — try multiple Firestore data structures
     const dayMap = {};
 
+    // 一律換算成台灣（裝置）本地日期；UTC 早上 8 點前的訂單不會再算到前一天
     function parseTimestamp(ts) {
       if (!ts) return null;
-      if (typeof ts === 'string') return ts.slice(0, 10);
-      if (ts.toDate) return ts.toDate().toISOString().slice(0, 10);
-      if (ts.seconds) return new Date(ts.seconds * 1000).toISOString().slice(0, 10);
+      if (typeof ts === 'string') {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(ts)) return ts;
+        const d = new Date(ts);
+        return isNaN(d) ? ts.slice(0, 10) : dateStr(d);
+      }
+      if (ts.toDate) return dateStr(ts.toDate());
+      if (ts.seconds) return dateStr(new Date(ts.seconds * 1000));
+      if (typeof ts === 'number') return dateStr(new Date(ts));
       return null;
     }
 
-    function mergeDay(dateKey, total, orderCount) {
+    function channelOf(entry) {
+      return entry && entry.custType === 'online' ? 'online' : 'walkin';
+    }
+
+    function mergeDay(dateKey, total, orderCount, channel = 'walkin') {
       if (!dateKey || dateKey < start || dateKey > end) return;
-      if (!dayMap[dateKey]) dayMap[dateKey] = { orders: 0, total: 0 };
-      dayMap[dateKey].total += Number(total) || 0;
-      dayMap[dateKey].orders += Number(orderCount) || 1;
+      const k = dateKey + '|' + channel;
+      if (!dayMap[k]) dayMap[k] = { date: dateKey, channel, orders: 0, total: 0 };
+      dayMap[k].total += Number(total) || 0;
+      dayMap[k].orders += Number(orderCount) || 1;
     }
 
     for (const ym of months) {
@@ -1527,8 +1723,8 @@ async function fetchPos() {
                         || docData.data || docData.sales || docData.transactions;
           if (Array.isArray(arrField) && arrField.length > 0) {
             arrField.forEach(entry => {
-              const dk = entry.date || parseTimestamp(entry.ts) || parseTimestamp(entry.timestamp) || parseTimestamp(entry.createdAt);
-              mergeDay(dk, entry.total || entry.amount || entry.revenue, 1);
+              const dk = parseTimestamp(entry.ts) || parseTimestamp(entry.timestamp) || parseTimestamp(entry.createdAt) || parseTimestamp(entry.date);
+              mergeDay(dk, entry.total || entry.amount || entry.revenue, 1, channelOf(entry));
             });
           } else {
             // Structure B: date-keyed fields { "2026-05-01": {total, count}, ... }
@@ -1563,9 +1759,9 @@ async function fetchPos() {
               console.log('[POS] Found sub-collection:', colName, 'with', subSnap.size, 'docs');
               subSnap.forEach(d => {
                 const entry = d.data();
-                const dk = entry.date || parseTimestamp(entry.ts) || parseTimestamp(entry.timestamp)
+                const dk = parseTimestamp(entry.ts) || parseTimestamp(entry.timestamp)
                          || parseTimestamp(entry.createdAt) || parseTimestamp(entry.date);
-                mergeDay(dk, entry.total || entry.amount || entry.revenue, 1);
+                mergeDay(dk, entry.total || entry.amount || entry.revenue, 1, channelOf(entry));
               });
               break; // found, no need to try others
             }
@@ -1577,9 +1773,13 @@ async function fetchPos() {
 
     console.log('[POS] dayMap result:', dayMap);
 
-    posResults = Object.entries(dayMap).sort((a,b) => a[0].localeCompare(b[0])).map(([date, info]) => ({
-      date, total: info.total, orders: info.orders, desc: `POS 銷售 ${info.orders} 筆`
-    }));
+    posResults = Object.values(dayMap)
+      .sort((a,b) => a.date.localeCompare(b.date) || a.channel.localeCompare(b.channel))
+      .map(info => ({
+        date: info.date, channel: info.channel, total: info.total, orders: info.orders,
+        cat: info.channel === 'online' ? '網路訂單' : '實體店面',
+        desc: `POS ${info.channel === 'online' ? '網路' : '門市'}銷售 ${info.orders} 筆`
+      }));
 
     renderPosPreview();
   } catch(e) {
@@ -1594,18 +1794,23 @@ function renderPosPreview() {
   const card = document.getElementById('posPreviewCard');
   const list = document.getElementById('posPreviewList');
   if (!posResults.length) { toast('查無此期間資料', 'error'); card.classList.add('hidden'); return; }
-  const existing = new Set(getItems().filter(i=>i.posSync).map(i=>i.date));
   list.innerHTML = posResults.map((r,i) => {
-    const done = existing.has(r.date);
+    const done = isPosImported(r.date, r.channel);
     return `<div class="pos-row">
       <input type="checkbox" class="pos-check" id="pos-chk-${i}" ${done?'disabled':''} ${!done?'checked':''}>
       <span class="pos-date">${r.date}</span>
+      <span class="pos-tag">${r.cat}</span>
       <span class="pos-desc">${r.desc}</span>
       <span class="pos-amt">$${fmtAmt(r.total)}</span>
       ${done ? '<span class="pos-tag done">已匯入</span>' : ''}
     </div>`;
   }).join('');
   card.classList.remove('hidden');
+}
+
+// 舊版匯入的 POS 記錄沒有分通路，同一天視為門市與網路都已匯入
+function isPosImported(date, channel) {
+  return getItems().some(i => i.posSync && i.date === date && (!i.posChannel || i.posChannel === channel));
 }
 
 function toggleAllPos(checked) {
@@ -1622,14 +1827,16 @@ async function importPos() {
   });
   if (!toImport.length) { toast('沒有選取資料', 'error'); return; }
   toImport.forEach(r => {
+    if (isPosImported(r.date, r.channel)) return;  // 別台電腦剛匯入過
     addItem({
       type: 'income',
-      cat: '實體店面',
+      cat: r.cat,
       date: r.date,
       desc: r.desc,
       amount: r.total,
       note: '',
-      posSync: true
+      posSync: true,
+      posChannel: r.channel
     });
   });
   toast(`已匯入 ${toImport.length} 天的銷售記錄`, 'success');
@@ -1642,7 +1849,7 @@ async function importPos() {
 // ════════════════════════════════════════════════════════
 async function diagnosePOS() {
   if (!db) { toast('Firebase 尚未連線，請先儲存設定並重新整理頁面', 'error'); return; }
-  const ym = new Date().toISOString().slice(0,7).replace('-',''); // e.g. "202605"
+  const ym = todayStr().slice(0,7).replace('-',''); // e.g. "202605"
   const docId = 'sales_' + ym;
   let report = `=== POS 診斷報告 ===\n月份文件: pos/${docId}\n\n`;
   try {
@@ -1772,8 +1979,8 @@ function renderLedger() {
     return `<tr>
       <td>${item.date}</td>
       <td><span class="badge ${item.type==='income'?'badge-sync':'badge-pos'}">${item.type==='income'?'收入':'支出'}</span></td>
-      <td>${item.cat}${item.benefitSub ? ' · <small style="color:var(--ink3)">'+item.benefitSub+'</small>' : ''}</td>
-      <td>${badge}${item.desc || ''}</td>
+      <td>${esc(item.cat)}${item.benefitSub ? ' · <small style="color:var(--ink3)">'+esc(item.benefitSub)+'</small>' : ''}</td>
+      <td>${badge}${esc(item.desc || '')}${item.subItems && item.subItems.length ? ' <small style="color:var(--ink3)">('+item.subItems.length+' 項細項)</small>' : ''}</td>
       <td class="${item.type==='income'?'td-income':'td-expense'}">${fmtAmt(item.amount)}</td>
       <td class="td-actions">
         <button class="icon-btn" onclick="toggleEdit(${item.id})" title="編輯">✏️</button>
@@ -1787,22 +1994,50 @@ function renderLedger() {
     `<table><thead><tr><th>日期</th><th>類型</th><th>科目</th><th>說明</th><th>金額</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
+let editDraft = null;
+
 function renderEditRow(item) {
-  const catOpts = (item.type==='income' ? INCOME_CATS : EXPENSE_CATS)
-    .map(c => `<option value="${c}" ${c===item.cat?'selected':''}>${c}</option>`).join('');
+  const d = editDraft;
+  const type = INCOME_CATS.includes(d.cat) ? 'income' : 'expense';
+  const catOpts = (type==='income' ? INCOME_CATS : EXPENSE_CATS)
+    .map(c => `<option value="${c}" ${c===d.cat?'selected':''}>${c}</option>`).join('');
+  const benefitHtml = d.cat === '員工福利' ? `
+      <div class="form-group"><label class="form-label">員工福利細項</label>
+        <select class="form-select" onchange="editDraft.benefitSub=this.value">
+          ${BENEFIT_SUBS.map(b => `<option value="${b}" ${b===d.benefitSub?'selected':''}>${b}</option>`).join('')}
+        </select></div>` : '';
+  const unitOpts = u => MAT_UNITS.map(x => `<option value="${x}" ${x===u?'selected':''}>${x}</option>`).join('');
+  const subsHtml = DETAIL_CATS.includes(d.cat) ? `
+    <div class="ing-block" style="margin-bottom:10px">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+        <div class="section-label" style="margin:0">📦 細項明細</div>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="editAddSub()">＋ 新增細項</button>
+      </div>
+      ${d.subItems.length ? `<table style="font-size:12px"><thead><tr><th>品名</th><th>數量</th><th>單位</th><th>單價</th><th style="text-align:right">小計</th><th></th></tr></thead><tbody>
+      ${d.subItems.map((sub,i) => `<tr>
+        <td><input class="form-input" style="min-width:90px;padding:5px 7px" value="${esc(sub.name)}" oninput="editSubChange(${i},'name',this.value)"></td>
+        <td><input class="form-input" type="number" style="width:70px;padding:5px 7px" value="${sub.qty}" oninput="editSubChange(${i},'qty',this.value)"></td>
+        <td><select class="form-select" style="width:70px;padding:5px 7px" onchange="editSubChange(${i},'unit',this.value)">${unitOpts(sub.unit)}</select></td>
+        <td><input class="form-input" type="number" style="width:80px;padding:5px 7px" value="${sub.unitPrice}" oninput="editSubChange(${i},'unitPrice',this.value)"></td>
+        <td style="text-align:right" id="ed-sub-total-${i}">${fmtAmt(sub.subtotal)}</td>
+        <td><button class="icon-btn del" onclick="editRemoveSub(${i})">✕</button></td>
+      </tr>`).join('')}</tbody></table>` : '<div style="font-size:12px;color:var(--ink3)">無細項</div>'}
+    </div>` : '';
   return `<tr class="edit-row"><td colspan="6">
     <div class="edit-row-grid">
       <div class="form-group"><label class="form-label">日期</label>
-        <input type="date" class="form-input" id="ed-date" value="${item.date}"></div>
+        <input type="date" class="form-input" value="${esc(d.date)}" oninput="editDraft.date=this.value"></div>
       <div class="form-group"><label class="form-label">金額</label>
-        <input type="number" class="form-input" id="ed-amt" value="${item.amount}"></div>
+        <input type="number" class="form-input" id="ed-amt" value="${d.amount}" oninput="editDraft.amount=this.value"></div>
       <div class="form-group"><label class="form-label">科目</label>
-        <select class="form-select" id="ed-cat">${catOpts}</select></div>
+        <select class="form-select" onchange="editCatChange(this.value)">${catOpts}</select></div>
+      ${benefitHtml}
       <div class="form-group"><label class="form-label">說明</label>
-        <input type="text" class="form-input" id="ed-desc" value="${item.desc||''}"></div>
+        <input type="text" class="form-input" value="${esc(d.desc)}" oninput="editDraft.desc=this.value"></div>
       <div class="form-group"><label class="form-label">備註</label>
-        <input type="text" class="form-input" id="ed-note" value="${item.note||''}"></div>
+        <input type="text" class="form-input" value="${esc(d.note)}" oninput="editDraft.note=this.value"></div>
     </div>
+    ${subsHtml}
     <div style="display:flex;gap:8px;padding:0 0 8px">
       <button class="btn btn-green btn-sm" onclick="saveEdit(${item.id})">儲存</button>
       <button class="btn btn-ghost btn-sm" onclick="cancelEdit()">取消</button>
@@ -1811,27 +2046,59 @@ function renderEditRow(item) {
 }
 
 function toggleEdit(id) {
-  editingId = editingId == id ? null : id;
+  if (editingId == id) { cancelEdit(); return; }
+  const item = getItems().find(i => String(i.id) === String(id));
+  if (!item) return;
+  editingId = id;
+  editDraft = {
+    date: item.date, amount: item.amount, cat: item.cat,
+    desc: item.desc || '', note: item.note || '',
+    benefitSub: item.benefitSub || BENEFIT_SUBS[0],
+    subItems: clone(item.subItems || [])
+  };
   renderLedger();
 }
 
-function cancelEdit() { editingId = null; renderLedger(); }
+function cancelEdit() { editingId = null; editDraft = null; renderLedger(); }
+
+function editCatChange(cat) { editDraft.cat = cat; renderLedger(); }
+function editAddSub() {
+  editDraft.subItems.push({ name: '', qty: 1, unit: MAT_UNITS[0], unitPrice: 0, subtotal: 0 });
+  renderLedger();
+}
+function editRemoveSub(i) { editDraft.subItems.splice(i, 1); editSyncAmount(); renderLedger(); }
+function editSubChange(i, field, val) {
+  const sub = editDraft.subItems[i];
+  sub[field] = (field === 'qty' || field === 'unitPrice') ? (Number(val) || 0) : val;
+  sub.subtotal = (Number(sub.qty) || 0) * (Number(sub.unitPrice) || 0);
+  const cell = document.getElementById('ed-sub-total-' + i);
+  if (cell) cell.textContent = fmtAmt(sub.subtotal);
+  editSyncAmount();
+}
+function editSyncAmount() {
+  const total = editDraft.subItems.reduce((s, x) => s + (Number(x.subtotal) || 0), 0);
+  if (total > 0) {
+    editDraft.amount = total;
+    const el = document.getElementById('ed-amt');
+    if (el) el.value = total;
+  }
+}
 
 function saveEdit(id) {
+  const d = editDraft;
+  const amount = Number(d.amount);
+  if (!d.date) { toast('請選擇日期', 'error'); return; }
+  if (!amount || amount <= 0) { toast('請輸入有效金額', 'error'); return; }
   const updates = {
-    date: document.getElementById('ed-date').value,
-    amount: Number(document.getElementById('ed-amt').value),
-    cat: document.getElementById('ed-cat').value,
-    desc: document.getElementById('ed-desc').value,
-    note: document.getElementById('ed-note').value
+    date: d.date, amount, cat: d.cat, desc: d.desc, note: d.note,
+    type: INCOME_CATS.includes(d.cat) ? 'income' : 'expense',
+    benefitSub: d.cat === '員工福利' ? d.benefitSub : null,
+    subItems: DETAIL_CATS.includes(d.cat) ? d.subItems.filter(x => x.name.trim()) : null
   };
-  const catType = INCOME_CATS.includes(updates.cat) ? 'income' : 'expense';
-  updates.type = catType;
+  editingId = null; editDraft = null;
   updateItem(id, updates);
-  editingId = null;
   toast('已儲存 ✓', 'success');
   renderLedger();
-  renderAnalytics();
 }
 
 function confirmDelete(id) {
@@ -2057,47 +2324,11 @@ function exportExcel() {
 // ════════════════════════════════════════════════════════
 function openSettings() {
   document.getElementById('settingsModal').classList.remove('hidden');
-  loadFirebaseConfigToForm();
-  loadAnthropicKeyToForm();
+  renderSyncInfo();
 }
 
 function closeSettings() {
   document.getElementById('settingsModal').classList.add('hidden');
-}
-
-function loadFirebaseConfigToForm() {
-  const cfg = getFirebaseConfig();
-  document.getElementById('fbApiKey').value = cfg.apiKey || '';
-  document.getElementById('fbAuthDomain').value = cfg.authDomain || 'half-kitchen.firebaseapp.com';
-  document.getElementById('fbProjectId').value = cfg.projectId || 'half-kitchen';
-}
-
-function saveFirebaseConfig() {
-  const cfg = {
-    apiKey: document.getElementById('fbApiKey').value.trim(),
-    authDomain: document.getElementById('fbAuthDomain').value.trim(),
-    projectId: document.getElementById('fbProjectId').value.trim()
-  };
-  if (!cfg.apiKey || !cfg.projectId) { toast('請填寫完整的 Firebase 設定', 'error'); return; }
-  localStorage.setItem(FB_CONFIG_KEY, JSON.stringify(cfg));
-  // Must reload for clean Firebase initialization
-  if (confirm('Firebase 設定已儲存！\n\n需要重新整理頁面才能連線，請重新輸入密碼。\n\n是否立即重新整理？')) {
-    location.reload();
-  } else {
-    toast('請手動重新整理頁面以套用 Firebase 設定', 'success');
-    closeSettings();
-  }
-}
-
-function loadAnthropicKeyToForm() {
-  const key = localStorage.getItem(ANT_KEY_STORAGE) || '';
-  document.getElementById('anthropicKey').value = key;
-}
-
-function saveAnthropicKey() {
-  const key = document.getElementById('anthropicKey').value.trim();
-  localStorage.setItem(ANT_KEY_STORAGE, key);
-  toast('API Key 已儲存 ✓', 'success');
 }
 
 // ════════════════════════════════════════════════════════
@@ -2123,12 +2354,10 @@ function doImportBackup(event) {
   reader.onload = e => {
     try {
       const imported = JSON.parse(e.target.result);
-      if (!imported.items) throw new Error('格式不正確');
-      if (!confirm(`確定要匯入 ${imported.items.length} 筆記錄？現有資料將被取代。`)) return;
-      appData = imported;
-      debounceSave();
-      refreshAllViews();
-      toast(`已匯入 ${imported.items.length} 筆記錄`, 'success');
+      if (!Array.isArray(imported.items)) throw new Error('格式不正確');
+      const list = imported.items.filter(it => it && it.date && !isDupOf(appData, it));
+      closeSettings();
+      openLegacyMerge(list, Array.isArray(imported.materials) ? imported.materials : []);
     } catch(err) {
       toast('匯入失敗：格式不正確', 'error');
     }
@@ -2161,25 +2390,21 @@ function saveMaterial() {
   const unit = document.getElementById('matUnit').value;
   const note = document.getElementById('matNote').value.trim();
   if (!name) { toast('請輸入品名', 'error'); return; }
-  if (!appData.materials) appData.materials = [];
   if (id) {
-    const idx = appData.materials.findIndex(m => m.id == id);
-    if (idx !== -1) appData.materials[idx] = { ...appData.materials[idx], name, cat, unit, note };
+    mutate({ op: 'upsertMat', mat: { id: Number(id), name, cat, unit, note } });
     toast('材料已更新 ✓', 'success');
   } else {
-    appData.materials.push({ id: Date.now(), name, cat, unit, note });
+    if (getMaterials().some(m => m.name === name && m.cat === cat)) { toast('材料庫已有同名材料', 'error'); return; }
+    mutate({ op: 'upsertMat', mat: { id: Date.now(), name, cat, unit, note } });
     toast('材料已新增 ✓', 'success');
   }
-  debounceSave();
   closeMatForm();
   renderMaterials();
 }
 
 function deleteMaterial(id) {
   if (!confirm('確定要刪除這個材料？')) return;
-  appData.materials = (appData.materials || []).filter(m => m.id != id);
-  debounceSave();
-  renderMaterials();
+  mutate({ op: 'deleteMat', id });
   toast('已刪除', 'success');
 }
 
@@ -2235,9 +2460,9 @@ function renderMaterials() {
       <div class="tbl-wrap"><table>
         <thead><tr><th>品名</th><th>單位</th><th>備註</th><th></th></tr></thead>
         <tbody>${items.map(m => `<tr>
-          <td><strong>${m.name}</strong></td>
-          <td><span class="badge" style="background:var(--paper);color:var(--ink2)">${m.unit}</span></td>
-          <td style="color:var(--ink3);font-size:12px">${m.note || ''}</td>
+          <td><strong>${esc(m.name)}</strong></td>
+          <td><span class="badge" style="background:var(--paper);color:var(--ink2)">${esc(m.unit)}</span></td>
+          <td style="color:var(--ink3);font-size:12px">${esc(m.note || '')}</td>
           <td class="td-actions">
             <button class="icon-btn" onclick="openMatForm(${m.id})" title="編輯">✏️</button>
             <button class="icon-btn del" onclick="deleteMaterial(${m.id})" title="刪除">🗑</button>
@@ -2257,7 +2482,7 @@ function populateSubMatSelect() {
   const sel = document.getElementById('subMatSelect');
   const mats = getMaterials().filter(m => m.cat === cat);
   sel.innerHTML = '<option value="">-- 選擇材料（選填）--</option>' +
-    mats.map(m => `<option value="${m.id}">${m.name}（${m.unit}）</option>`).join('');
+    mats.map(m => `<option value="${m.id}">${esc(m.name)}（${esc(m.unit)}）</option>`).join('');
   // Populate unit select
   const unitEl = document.getElementById('subUnit');
   unitEl.innerHTML = MAT_UNITS.map(u => `<option value="${u}">${u}</option>`).join('');
@@ -2334,7 +2559,7 @@ function renderSubItemsUI() {
       <th style="padding:6px 8px"></th>
     </tr></thead>
     <tbody>${manSubItems.map((item,i) => `<tr style="border-top:1px solid var(--border)">
-      <td style="padding:6px 8px"><strong>${item.name}</strong></td>
+      <td style="padding:6px 8px"><strong>${esc(item.name)}</strong></td>
       <td style="padding:6px 8px">${item.qty}</td>
       <td style="padding:6px 8px">${item.unit}</td>
       <td style="padding:6px 8px">$${item.unitPrice}</td>
